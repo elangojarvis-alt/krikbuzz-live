@@ -59,7 +59,7 @@ def deliver():
     b=dict(p,type='ball',matchId='demo',seq=seq,legal=n,isLegal=legal,runs=score,wickets=wickets,
            overs=f'{n//6}.{n%6}',runRate=round(score*6/n,2) if n else 0,over=over,
            overRuns=0 if end else total,ballRuns=r,outcome=outcome,batter=name,finished=done,
-           nextOver=1 if done else n//6+2,commentary=line,ts=time.time())
+           nextOver=1 if done else over+1,commentary=line,ts=time.time())
     if done:
         b['highlights']=[f"{score}/{wickets} in {b['overs']} overs",f"Top bat: {top(b)}",f"Run rate {b['runRate']}"]
     with db:
