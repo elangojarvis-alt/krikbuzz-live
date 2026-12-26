@@ -1,0 +1,98 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Krikbuzz Live • Match centre</title>
+<link rel=manifest href=/manifest.webmanifest><link rel=icon href=/icon.svg>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f3f5f8;color:#102039;font:15px/1.5 system-ui;max-width:1060px;padding:0 16px 40px}header,form,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}header{padding:22px 0}strong{font:bold italic 26px Arial;letter-spacing:-1px}em{color:#097666}button,input{border:1px solid #ced6e1;background:white;border-radius:11px;padding:12px;font:inherit;color:inherit;min-width:0}button{font-weight:650;cursor:pointer}button:hover,button:focus-visible,.go{background:#123d3a;color:white}input,button.pick{flex:1}section,dialog{border:1px solid #dde2eb;border-radius:21px;padding:20px;background:white;margin-bottom:15px;overflow-wrap:anywhere}dialog{margin:auto;width:min(92%,400px)}dialog::backdrop{background:#071833aa}dialog form{display:grid;grid-template-columns:1fr}h2{font-size:18px;margin:0 0 12px}h1{margin:18px 0 0;font-size:23px}small{font-size:12px;color:#566980}#hero{background:repeating-radial-gradient(circle at 93% 132%,transparent 0 39px,#9cead51a 40px 41px),linear-gradient(110deg,#091932 35%,#08665e);color:white;padding:clamp(18px,4vw,36px)}#hero small{color:#bcd5df;letter-spacing:1px}#live,#score{color:#baff80}#score{font:bold clamp(54px,9vw,86px)/1.15 Arial;letter-spacing:-3px;margin-right:12px}main{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}main>div{min-width:0}.item{border-top:1px solid #ebedf2;padding:11px 0;display:flex;align-items:center;gap:11px}i{font:700 14px/34px system-ui;text-align:center;background:#ecf0f5;min-width:34px;border-radius:50%;display:inline-block}.boundary{background:#bcf98e}.wicket{background:#ffbca9}#strip{display:flex;gap:6px;margin-top:18px;color:#132244}#messages,#feed,#board{max-height:360px;overflow:auto}#messages{max-height:180px;margin-bottom:12px}#messages b{color:#08715f}#notice{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#142644;color:white;border-radius:12px;padding:12px}#notice:empty{display:none}#answer{margin-top:10px}#prompt{margin:10px 0}#auth{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:680px){main{display:block}section{padding:15px}body{padding:0 10px}header{padding:14px 4px}strong{font-size:22px}}
+</style>
+<header><strong>⚡ Krikbuzz <em>Live</em></strong><button id=auth>Sign in</button></header>
+<section id=hero><div class=row><small>T20 &nbsp; / &nbsp; SIMULATION</small><b id=live>Connecting…</b></div>
+<h1 id=team>Chennai Comets vs Mumbai Waves</h1><div aria-live=polite><span id=score>–</span><span id=overs></span></div><div id=stats></div><div id=strip aria-label="Last six deliveries"></div></section>
+<main><div><section><h2>Predict the over</h2><div id=prompt>Waiting for the first delivery…</div><div class=row id=picks><button class=pick>0-5</button><button class=pick>6-10</button><button class=pick>11+</button></div><small>10 pts for a hit · 3 for an adjacent bucket</small></section>
+<section><h2>Ball by ball</h2><div id=feed tabindex=0>Loading deliveries…</div></section></div>
+<div><section><h2>✦ Ask the match</h2><form id=ask><input aria-label=Question placeholder="Who is the top scorer?" required maxlength=300><button id=voice type=button aria-label="Voice input">Mic</button><button class=go>Ask</button></form><div id=answer role=status></div></section>
+<section><h2>Fan chat</h2><div id=messages role=log>Start the conversation</div><form id=chat><input aria-label=Message required maxlength=280 placeholder="Join the chat"><button class=go>Send</button></form></section>
+<section><h2>Leaderboard</h2><div id=board>Waiting for scores</div></section></div></main>
+<dialog id=modal><div class=row><h2>Join Krikbuzz</h2><button onclick="this.closest('dialog').close()">Close</button></div><form id=login><input name=name placeholder="Display name for signup" aria-label="Display name" maxlength=40><input type=email name=email placeholder=Email required aria-label=Email><input name=password type=password minlength=6 required placeholder=Password aria-label=Password><button class=go value=login>Sign in</button><button value=signup>Create account</button><div role=alert id=error></div></form></dialog><div id=notice role=status></div>
+<script>
+const $=id=>document.getElementById(id), base='/api/matches/demo/', node=(tag,text,cls='')=>{let e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
+let historyBalls=JSON.parse(localStorage.balls||'[]'), last=historyBalls.at(-1), timer, pick=''
+function toast(s){$('notice').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',3500)}
+async function api(path,data){
+ const r=await fetch(path.startsWith('/')?path:base+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+(sessionStorage.token||''),'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const j=await r.json()
+ if(r.status===401&&path.startsWith('/')===false){sessionStorage.clear();account();$('modal').showModal()}
+ if(!r.ok)throw Error(j.error||'Please try again')
+ return j
+}
+function account(){$('auth').textContent=sessionStorage.token?sessionStorage.fan+' · Sign out':'Sign in'}
+account()
+$('auth').onclick=()=>{if(sessionStorage.token){sessionStorage.clear();account();pick='';draw()}else $('modal').showModal()}
+$('login').onsubmit=async e=>{
+ e.preventDefault()
+ try{let r=await api('/api/auth/'+e.submitter.value,Object.fromEntries(new FormData(e.target)))
+ sessionStorage.token=r.token;sessionStorage.fan=r.user.name;account();$('modal').close();e.target.reset();$('error').textContent=''}
+ catch(err){$('error').textContent=err.message}
+}
+function chip(b){return node('i',b.outcome,b.outcome==='W'?'wicket':['4','6'].includes(b.outcome)?'boundary':'')}
+function draw(){
+ if(!last)return
+ let b=last
+ $('team').textContent=b.team+' vs '+(b.team.startsWith('Chennai')?'Mumbai Waves':'Chennai Comets')
+ $('score').textContent=b.runs+'/'+b.wickets
+ $('overs').textContent=b.overs+' / 20 ov'
+ $('stats').textContent='Run rate '+b.runRate+'   ·   Innings '+b.innings+(b.target?'   ·   Target '+b.target:'')+(b.finished?'   ·   Innings complete':'')
+ $('strip').replaceChildren(...historyBalls.filter(x=>x.innings===b.innings).slice(-6).map(chip))
+ $('prompt').textContent=b.nextOver>20?'Final over in progress':('Over '+b.nextOver+' · '+(pick||'How many runs?'))
+ $('picks').style.display=b.nextOver>20||pick?'none':'flex'
+ $('feed').replaceChildren(...historyBalls.slice().reverse().map(x=>{let row=node('div','','item');row.append(node('small',x.overs),chip(x),node('span',x.commentary));return row}))
+ localStorage.balls=JSON.stringify(historyBalls)
+}
+function message(m){
+ let box=$('messages');if(!box.childElementCount)box.textContent=''
+ let row=node('div','');row.append(node('b',m.name+' '),m.text);box.append(row)
+ if(box.childElementCount>50)box.firstChild.remove()
+ box.scrollTop=box.scrollHeight
+}
+async function board(){
+ try{let {leaderboard}=await api('leaderboard')
+ $('board').replaceChildren(...leaderboard.map((x,i)=>node('div',(i+1)+'. '+x.name+' · '+x.points+' pts','item')))
+ if(!leaderboard.length)$('board').textContent='No scored predictions yet'}
+ catch{$('board').textContent='Scores unavailable'}
+}
+async function connect(){
+ try{
+ const b=(await api('/api/matches')).matches[0]
+ if(!last||last.seq>b.seq){historyBalls=(await api('balls?since='+Math.max(0,b.seq-18))).balls;last=historyBalls.at(-1);draw()}
+ const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?matchId=demo&since='+last.seq)
+ ws.onopen=()=>{$('live').textContent='● LIVE';board()}
+ ws.onclose=retry
+ ws.onmessage=e=>{
+ const x=JSON.parse(e.data)
+ if(x.type==='chat')return message(x)
+ if(x.type==='commentary'){let item=historyBalls.find(y=>y.seq===x.seq);if(item){item.commentary=x.commentary;draw()}return}
+ if(x.seq<=last.seq)return
+ if(x.seq!==last.seq+1)return ws.close()
+ if(x.nextOver!==last.nextOver||x.innings!==last.innings){pick='';board()}
+ last=x;historyBalls.push(x);historyBalls=historyBalls.slice(-24);draw()
+ }
+ }catch{retry()}
+}
+function retry(){$('live').textContent='Offline · retrying';setTimeout(connect,2200)}
+draw();connect();api('chat').then(r=>r.messages.forEach(message)).catch(()=>toast('Chat offline'))
+$('picks').onclick=async e=>{
+ if(!last||e.target.tagName!=='BUTTON')return
+ let bucket=e.target.textContent,over=last.nextOver,innings=last.innings+Number(last.finished)
+ try{await api('predictions',{bucket,innings,over});if(last.nextOver===over)pick='Your pick: '+bucket;draw();toast('Prediction saved')}
+ catch(err){toast(err.message)}
+}
+for(const id of ['ask','chat'])$(id).onsubmit=async e=>{
+ e.preventDefault();let input=e.target.querySelector('input')
+ try{if(id==='ask')$('answer').textContent='Checking the scorecard…'
+ let r=await api(id,id==='ask'?{question:input.value}:{text:input.value})
+ if(r.answer)$('answer').textContent=r.answer
+ input.value=''}catch(err){if(id==='ask')$('answer').textContent='';toast(err.message)}
+}
+const Voice=window.SpeechRecognition||window.webkitSpeechRecognition
+$('voice').hidden=!Voice
+$('voice').onclick=()=>{let v=new Voice();v.lang='en-IN';v.onresult=e=>{$('ask').querySelector('input').value=e.results[0][0].transcript;$('ask').requestSubmit()};v.onerror=()=>toast('Voice unavailable. Type your question.');v.start()}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js')
+</script></html>
